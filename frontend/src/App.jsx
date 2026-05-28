@@ -12,6 +12,8 @@ function App() {
   const [recordLoading, setRecordLoading] = useState(false);
   const [error, setError] = useState("");
   const [notes, setNotes] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
 
   const fetchSavedRecords = async () => {
     try {
@@ -96,19 +98,28 @@ function App() {
       return;
     }
 
+    if (!startDate || !endDate) {
+      setError("Please select both start date and end date before saving.");
+      return;
+    }
+
+    if (new Date(startDate) > new Date(endDate)) {
+      setError("Start date cannot be after end date.");
+      return;
+    }
+
     try {
       setRecordLoading(true);
       setError("");
 
       const current = weatherData.currentWeather;
-      const forecast = weatherData.forecast;
 
       await axios.post(`${API_BASE_URL}/records`, {
         location: weatherData.location,
         latitude: weatherData.latitude,
         longitude: weatherData.longitude,
-        start_date: forecast?.[0]?.date || "",
-        end_date: forecast?.[forecast.length - 1]?.date || "",
+        start_date: startDate,
+        end_date: endDate,
         temperature: current.temperature,
         wind_speed: current.windSpeed,
         humidity: current.humidity,
@@ -118,33 +129,41 @@ function App() {
       });
 
       setNotes("");
+      setStartDate("");
+      setEndDate("");
       fetchSavedRecords();
     } catch (err) {
-      setError(
-        err.response?.data?.error || "Unable to save weather record."
-      );
+      setError(err.response?.data?.error || "Unable to save weather record.");
     } finally {
       setRecordLoading(false);
     }
   };
 
-  const updateRecord = async (id) => {
-    const newNote = prompt("Enter updated note:");
+  const updateRecord = async (record) => {
+    const newSummary = prompt(
+      "Enter updated weather summary:",
+      record.weather_summary
+    );
+
+    if (newSummary === null) {
+      return;
+    }
+
+    const newNote = prompt("Enter updated note:", record.notes || "");
 
     if (newNote === null) {
       return;
     }
 
     try {
-      await axios.put(`${API_BASE_URL}/records/${id}`, {
+      await axios.put(`${API_BASE_URL}/records/${record.id}`, {
+        weather_summary: newSummary,
         notes: newNote,
       });
 
       fetchSavedRecords();
     } catch (err) {
-      setError(
-        err.response?.data?.error || "Unable to update weather record."
-      );
+      setError(err.response?.data?.error || "Unable to update weather record.");
     }
   };
 
@@ -161,9 +180,7 @@ function App() {
       await axios.delete(`${API_BASE_URL}/records/${id}`);
       fetchSavedRecords();
     } catch (err) {
-      setError(
-        err.response?.data?.error || "Unable to delete weather record."
-      );
+      setError(err.response?.data?.error || "Unable to delete weather record.");
     }
   };
 
@@ -257,12 +274,29 @@ function App() {
               </a>
 
               <div className="save-box">
+                <h3>Save Weather Record with Date Range</h3>
+
+                <label>Start Date</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(event) => setStartDate(event.target.value)}
+                />
+
+                <label>End Date</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(event) => setEndDate(event.target.value)}
+                />
+
                 <input
                   type="text"
                   placeholder="Optional note before saving"
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                 />
+
                 <button onClick={saveWeatherRecord} disabled={recordLoading}>
                   {recordLoading ? "Saving..." : "Save Weather Record"}
                 </button>
@@ -345,9 +379,7 @@ function App() {
                   </a>
 
                   <div className="record-actions">
-                    <button onClick={() => updateRecord(record.id)}>
-                      Update
-                    </button>
+                    <button onClick={() => updateRecord(record)}>Update</button>
                     <button
                       className="danger-btn"
                       onClick={() => deleteRecord(record.id)}
